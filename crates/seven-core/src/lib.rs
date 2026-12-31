@@ -49,10 +49,16 @@ pub fn quantize(v: f64, scale: i64) -> i64 {
 /// NaN/Inf (spec S02 `missing_value`/`invalid_value`).
 pub fn validate_f64(v: f64, field: &'static str) -> Result<(), CanonicalError> {
     if v.is_nan() {
-        return Err(CanonicalError::NotFinite { field, value: "NaN" });
+        return Err(CanonicalError::NotFinite {
+            field,
+            value: "NaN",
+        });
     }
     if v.is_infinite() {
-        return Err(CanonicalError::NotFinite { field, value: "Inf" });
+        return Err(CanonicalError::NotFinite {
+            field,
+            value: "Inf",
+        });
     }
     Ok(())
 }
@@ -255,10 +261,22 @@ impl CanonicalState {
     /// Propagates any (impossible-by-construction) validation failure.
     pub fn recanonicalize(&self) -> CanonicalResult<Self> {
         let q = CanonicalQuaternion {
-            w: quantize(self.attitude.w as f64 / scale::QUATERNION as f64, scale::QUATERNION),
-            x: quantize(self.attitude.x as f64 / scale::QUATERNION as f64, scale::QUATERNION),
-            y: quantize(self.attitude.y as f64 / scale::QUATERNION as f64, scale::QUATERNION),
-            z: quantize(self.attitude.z as f64 / scale::QUATERNION as f64, scale::QUATERNION),
+            w: quantize(
+                self.attitude.w as f64 / scale::QUATERNION as f64,
+                scale::QUATERNION,
+            ),
+            x: quantize(
+                self.attitude.x as f64 / scale::QUATERNION as f64,
+                scale::QUATERNION,
+            ),
+            y: quantize(
+                self.attitude.y as f64 / scale::QUATERNION as f64,
+                scale::QUATERNION,
+            ),
+            z: quantize(
+                self.attitude.z as f64 / scale::QUATERNION as f64,
+                scale::QUATERNION,
+            ),
         };
         Ok(Self {
             position_mm: self.position_mm,
@@ -350,11 +368,17 @@ mod tests {
     #[test]
     fn sign_hemisphere_is_deterministic() {
         // q ≡ -q → same canonical.
-        let plus = Quaternion::new(0.5, -0.5, 0.5, -0.5).canonicalized().unwrap();
-        let minus = Quaternion::new(-0.5, 0.5, -0.5, 0.5).canonicalized().unwrap();
+        let plus = Quaternion::new(0.5, -0.5, 0.5, -0.5)
+            .canonicalized()
+            .unwrap();
+        let minus = Quaternion::new(-0.5, 0.5, -0.5, 0.5)
+            .canonicalized()
+            .unwrap();
         assert_eq!(plus, minus);
         // w-first tie-break: w==0, x negative must flip.
-        let q = Quaternion::new(0.0, -1.0, 0.0, 0.0).canonicalized().unwrap();
+        let q = Quaternion::new(0.0, -1.0, 0.0, 0.0)
+            .canonicalized()
+            .unwrap();
         assert_eq!(q, Quaternion::new(0.0, 1.0, 0.0, 0.0));
     }
 
@@ -372,7 +396,12 @@ mod tests {
     fn idempotence_regression_found_by_proptest() {
         // Regression for proptest seed ee866d…: quantization drift on the
         // second pass used to shift w by one i64 ulp.
-        let r = raw(9.619_601_440_205_019, 2.540_380_005_953_944, 3.672_129_115_224_522_3, 7.427_362_784_561_344);
+        let r = raw(
+            9.619_601_440_205_019,
+            2.540_380_005_953_944,
+            3.672_129_115_224_522_3,
+            7.427_362_784_561_344,
+        );
         let first = CanonicalState::canonicalize(&r).unwrap();
         let second = first.recanonicalize().unwrap();
         assert_eq!(first, second);
