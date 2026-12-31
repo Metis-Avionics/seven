@@ -3,22 +3,26 @@
 //! This bench produces the *evidence* for the codec decision. It is kept in
 //! the repo so the decision is reproducible; it is not part of CI gating.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, black_box, criterion_group, criterion_main};
 use seven_core::{CanonicalState, PhysicalObservation, Quaternion};
 
 fn sample() -> PhysicalObservation {
     PhysicalObservation {
         position_m: [10_000.25, -5_000.5, 2_500.75],
         velocity_ms: [120.5, -30.25, 0.0],
-        attitude: Quaternion::new(std::f64::consts::FRAC_1_SQRT_2, 0.0, std::f64::consts::FRAC_1_SQRT_2, 0.0),
+        attitude: Quaternion::new(
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+        ),
         observed_at_nanos: 1_726_000_000_000_000_000,
     }
 }
 
 /// Canonical-state shape mirrored for the candidate codecs, so the benchmark
 /// compares apples to apples (same fields, same quantization).
-#[derive(serde::Serialize)]
-#[derive(borsh::BorshSerialize)]
+#[derive(serde::Serialize, borsh::BorshSerialize)]
 struct BorshCanonicalState {
     position_mm: [i64; 3],
     velocity_mms: [i64; 3],

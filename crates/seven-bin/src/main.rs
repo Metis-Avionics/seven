@@ -4,11 +4,11 @@
 //! Real deployments would swap in the QUIC adapter (Phase 8); the domain
 //! pipeline (canonical → evidence → belief) never changes.
 
+use ed25519_dalek::SigningKey;
 use seven_belief::BeliefEngine;
 use seven_core::{CanonicalState, PhysicalObservation, Quaternion, SubjectId};
 use seven_evidence::Evidence;
 use seven_mql::{LossyMql, SEVEN_DOMAIN, from_message, to_message};
-use ed25519_dalek::SigningKey;
 
 fn main() {
     let key = SigningKey::from_bytes(&[7_u8; 32]);
@@ -33,7 +33,10 @@ fn main() {
             // evidence dedup gate instead of being bypassed.
             let recovered = from_message(&arrived, &subject).expect("round-trip");
             let included = engine.incorporate(&recovered).expect("verified");
-            println!("t={t} incorporated={included} evidence_id={:x}", evidence.evidence_id.0[0]);
+            println!(
+                "t={t} incorporated={included} evidence_id={:x}",
+                evidence.evidence_id.0[0]
+            );
         }
     }
     let track = &engine.tracks[&subject];

@@ -91,7 +91,11 @@ impl LoraFrame {
                 sig.len()
             )));
         }
-        let flags = if self.signature.is_some() { FLAG_SIGNED } else { 0 };
+        let flags = if self.signature.is_some() {
+            FLAG_SIGNED
+        } else {
+            0
+        };
         let mut out = Vec::with_capacity(4 + 96 + self.canonical_payload.len() + SIG_LEN);
         out.push(VERSION);
         out.push(flags);
@@ -187,7 +191,9 @@ pub struct Fragment {
 pub fn fragment(frame_bytes: &[u8], frame_id: u32, mtu: usize) -> MqlResult<Vec<Fragment>> {
     const HEADER: usize = 6;
     if mtu <= HEADER {
-        return Err(MqlError::Lora(format!("mtu {mtu} too small for fragment header")));
+        return Err(MqlError::Lora(format!(
+            "mtu {mtu} too small for fragment header"
+        )));
     }
     let per = mtu - HEADER;
     if frame_bytes.is_empty() {
@@ -195,7 +201,9 @@ pub fn fragment(frame_bytes: &[u8], frame_id: u32, mtu: usize) -> MqlResult<Vec<
     }
     let total = frame_bytes.len().div_ceil(per);
     if total > 255 {
-        return Err(MqlError::Lora(format!("frame needs {total} fragments (>255)")));
+        return Err(MqlError::Lora(format!(
+            "frame needs {total} fragments (>255)"
+        )));
     }
     Ok(frame_bytes
         .chunks(per)
@@ -222,17 +230,26 @@ pub fn reassemble(frags: &[Fragment]) -> MqlResult<Vec<u8>> {
     let mut slots: Vec<Option<&Fragment>> = vec![None; total as usize];
     for f in frags {
         if f.frame_id != fid || f.total != total {
-            return Err(MqlError::Lora("mixed frame ids in fragment set".to_string()));
+            return Err(MqlError::Lora(
+                "mixed frame ids in fragment set".to_string(),
+            ));
         }
         if (f.index as usize) >= slots.len() {
-            return Err(MqlError::Lora(format!("fragment index {} out of range", f.index)));
+            return Err(MqlError::Lora(format!(
+                "fragment index {} out of range",
+                f.index
+            )));
         }
         slots[f.index as usize].get_or_insert(f);
     }
     if slots.iter().any(Option::is_none) {
         return Err(MqlError::Lora("missing fragments".to_string()));
     }
-    Ok(slots.into_iter().flatten().flat_map(|f| f.chunk.clone()).collect())
+    Ok(slots
+        .into_iter()
+        .flatten()
+        .flat_map(|f| f.chunk.clone())
+        .collect())
 }
 
 #[cfg(test)]
@@ -310,10 +327,7 @@ mod tests {
     fn reassembly_rejects_missing_fragment() {
         let bytes = LoraFrame::from_evidence(&evidence()).encode().unwrap();
         let frags = fragment(&bytes, 9, 64).unwrap();
-        assert!(matches!(
-            reassemble(&frags[1..]),
-            Err(MqlError::Lora(_))
-        ));
+        assert!(matches!(reassemble(&frags[1..]), Err(MqlError::Lora(_))));
     }
 
     #[test]

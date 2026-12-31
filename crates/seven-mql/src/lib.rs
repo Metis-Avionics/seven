@@ -22,7 +22,7 @@
 pub mod lora;
 pub mod quic;
 
-use rand::{SeedableRng, RngExt, rngs::StdRng};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
 use serde::Serialize;
 use seven_evidence::Evidence;
 use themql_core::{FormatTag, Message, Metadata, Operation, Payload, Subject};
@@ -88,15 +88,20 @@ pub fn to_message(e: &Evidence, domain: &str) -> MqlResult<Message> {
     meta = meta.with_extension("seven_expires_at", serde_json_value(&e.expires_at_nanos)?);
     meta = meta.with_extension(
         "seven_parent_ids",
-        serde_json_value(&e.parent_evidence_ids.iter().map(|id| hex(&id.0)).collect::<Vec<String>>())?,
+        serde_json_value(
+            &e.parent_evidence_ids
+                .iter()
+                .map(|id| hex(&id.0))
+                .collect::<Vec<String>>(),
+        )?,
     );
     if let Some(sig) = &e.signature {
         meta = meta.with_extension("seven_signature", hex_slice(sig));
     }
 
     let subject = evidence_subject_inner(&e.subject.0, domain)?;
-    let mut msg =
-        Message::new(&subject.as_str(), Operation::Event).map_err(|e| MqlError::Subject(e.to_string()))?;
+    let mut msg = Message::new(&subject.as_str(), Operation::Event)
+        .map_err(|e| MqlError::Subject(e.to_string()))?;
     msg.metadata = meta;
     msg.payload = Payload::Bytes(canonical_bytes, FormatTag::Postcard);
     Ok(msg)
@@ -110,7 +115,10 @@ pub fn to_message(e: &Evidence, domain: &str) -> MqlResult<Message> {
 ///
 /// # Errors
 /// Wrong payload kind, malformed extensions, or non-conforming subject.
-pub fn from_message(msg: &Message, _original_subject: &seven_core::SubjectId) -> MqlResult<Evidence> {
+pub fn from_message(
+    msg: &Message,
+    _original_subject: &seven_core::SubjectId,
+) -> MqlResult<Evidence> {
     let Payload::Bytes(canonical_bytes, FormatTag::Postcard) = &msg.payload else {
         return Err(MqlError::UnexpectedPayload);
     };
@@ -120,19 +128,25 @@ pub fn from_message(msg: &Message, _original_subject: &seven_core::SubjectId) ->
     let evidence_id = parse_hex32(get("seven_evidence_id"))?;
     let observation_id = seven_evidence::ObservationId(parse_hex32(get("seven_observation_id"))?.0);
 
-    let provenance: seven_evidence::Provenance =
-        serde_json::from_value(extensions.get("seven_provenance").cloned().unwrap_or(serde_json::json!({"hops":[]})))
-            .map_err(|e| MqlError::Canonical(e.to_string()))?;
+    let provenance: seven_evidence::Provenance = serde_json::from_value(
+        extensions
+            .get("seven_provenance")
+            .cloned()
+            .unwrap_or(serde_json::json!({"hops":[]})),
+    )
+    .map_err(|e| MqlError::Canonical(e.to_string()))?;
 
-    let parent_ids: Vec<seven_evidence::EvidenceId> =
-        if let Some(v) = extensions.get("seven_parent_ids").and_then(|v| v.as_array()) {
-            v.iter()
-                .filter_map(|s| s.as_str())
-                .filter_map(|h| parse_hex32(h).ok())
-                .collect()
-        } else {
-            Vec::new()
-        };
+    let parent_ids: Vec<seven_evidence::EvidenceId> = if let Some(v) = extensions
+        .get("seven_parent_ids")
+        .and_then(|v| v.as_array())
+    {
+        v.iter()
+            .filter_map(|s| s.as_str())
+            .filter_map(|h| parse_hex32(h).ok())
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let state = seven_core::CanonicalState::from_canonical_bytes(canonical_bytes)
         .map_err(|e| MqlError::Canonical(e.to_string()))?;
@@ -144,9 +158,17 @@ pub fn from_message(msg: &Message, _original_subject: &seven_core::SubjectId) ->
         None => [0u8; 32],
         Some(v) => parse_hex32(v.as_str().unwrap_or(""))?.0,
     };
-    let sig = extensions.get("seven_signature").and_then(|v| v.as_str()).map(hex_bytes);
+    let sig = extensions
+        .get("seven_signature")
+        .and_then(|v| v.as_str())
+        .map(hex_bytes);
 
-    let segs: Vec<String> = msg.subject.segments().iter().map(ToString::to_string).collect();
+    let segs: Vec<String> = msg
+        .subject
+        .segments()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     if segs.len() != 4 || segs[0] != "seven" || segs[3] != "evidence" {
         return Err(MqlError::Subject(format!(
             "subject {:?} does not match seven.<domain>.<subject_id>.evidence",
@@ -193,7 +215,11 @@ pub struct LossyMql {
 impl LossyMql {
     #[must_use]
     pub fn new(seed: u64, loss_p: f64, dup_p: f64) -> Self {
-        Self { seed, loss_p, dup_p }
+        Self {
+            seed,
+            loss_p,
+            dup_p,
+        }
     }
 
     /// Deliver or drop a message deterministically. Duplication returns both
@@ -224,13 +250,17 @@ fn hex(b: &[u8; 32]) -> String {
 }
 fn hex_slice(b: &[u8]) -> String {
     use std::fmt::Write as _;
-    b.iter().fold(String::with_capacity(b.len() * 2), |mut acc, x| {
-        let _ = write!(acc, "{x:02x}");
-        acc
-    })
+    b.iter()
+        .fold(String::with_capacity(b.len() * 2), |mut acc, x| {
+            let _ = write!(acc, "{x:02x}");
+            acc
+        })
 }
 fn hex_bytes(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).filter_map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
 }
 fn parse_hex32(s: &str) -> MqlResult<seven_evidence::EvidenceId> {
     let b = hex_bytes(s);
@@ -239,7 +269,10 @@ fn parse_hex32(s: &str) -> MqlResult<seven_evidence::EvidenceId> {
         arr.copy_from_slice(&b);
         Ok(seven_evidence::EvidenceId(arr))
     } else {
-        Err(MqlError::Canonical(format!("hex32 expected 32 bytes, got {}", b.len())))
+        Err(MqlError::Canonical(format!(
+            "hex32 expected 32 bytes, got {}",
+            b.len()
+        )))
     }
 }
 fn serde_json_value<T: Serialize>(v: &T) -> MqlResult<serde_json::Value> {
@@ -260,8 +293,14 @@ mod tests {
             observed_at_nanos: t,
         })
         .unwrap();
-        Evidence::originate(&SigningKey::from_bytes(&[1; 32]), SubjectId("ac1".into()), &state, t, i64::MAX)
-            .unwrap()
+        Evidence::originate(
+            &SigningKey::from_bytes(&[1; 32]),
+            SubjectId("ac1".into()),
+            &state,
+            t,
+            i64::MAX,
+        )
+        .unwrap()
     }
 
     /// Invariant 12: transport never alters semantic meaning — round-trip.
@@ -292,7 +331,8 @@ mod tests {
         assert_eq!(e.subject, back.subject);
         assert_eq!(e.expires_at_nanos, back.expires_at_nanos);
         assert_eq!(e.source_id, back.source_id, "source identity must survive");
-        back.verify().expect("round-tripped evidence verifies: auth survives transport");
+        back.verify()
+            .expect("round-tripped evidence verifies: auth survives transport");
     }
 
     /// S06 grammar: subject is `seven.<domain>.<subject_id>.evidence`.
@@ -315,7 +355,10 @@ mod tests {
             to_message(&evidence(1_000), "bad.domain"),
             Err(MqlError::Subject(_))
         ));
-        assert!(matches!(to_message(&evidence(1_000), ""), Err(MqlError::Subject(_))));
+        assert!(matches!(
+            to_message(&evidence(1_000), ""),
+            Err(MqlError::Subject(_))
+        ));
     }
 
     /// Transport loss/dup is deterministic for a seed.

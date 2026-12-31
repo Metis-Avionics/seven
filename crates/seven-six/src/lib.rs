@@ -67,7 +67,9 @@ pub struct AviationCachePolicy {
 impl AviationCachePolicy {
     #[must_use]
     pub fn new() -> Self {
-        Self { inner: StrictPolicy }
+        Self {
+            inner: StrictPolicy,
+        }
     }
 
     fn base_tier_for(op: CacheOperation, key: &SevenKey) -> thesix::TierId {
@@ -115,7 +117,11 @@ mod tests {
 
     fn identity(authed: bool) -> IdentityContext {
         IdentityContext::new(
-            if authed { "alice".to_string() } else { "anon".to_string() },
+            if authed {
+                "alice".to_string()
+            } else {
+                "anon".to_string()
+            },
             vec!["reader".to_string()],
             "tenant-av".to_string(),
         )
@@ -124,11 +130,16 @@ mod tests {
     #[test]
     fn belief_routes_hot() {
         let policy = AviationCachePolicy::new();
-        let req: CacheRequest<SevenKey, String> =
-            CacheRequest::new(CacheOperation::Get, SevenKey::Belief(SubjectId("ac".into())));
+        let req: CacheRequest<SevenKey, String> = CacheRequest::new(
+            CacheOperation::Get,
+            SevenKey::Belief(SubjectId("ac".into())),
+        );
         let state = CacheState::new();
         let id = identity(true);
-        let d: PolicyDecision = <AviationCachePolicy as thesix::CachePolicy<SevenKey, String>>::select(&policy, &req, &state, &id);
+        let d: PolicyDecision =
+            <AviationCachePolicy as thesix::CachePolicy<SevenKey, String>>::select(
+                &policy, &req, &state, &id,
+            );
         assert_eq!(d.tier, TierId::L1);
         assert!(d.authorized);
     }
