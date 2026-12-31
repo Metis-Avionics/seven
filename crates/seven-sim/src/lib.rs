@@ -37,36 +37,50 @@ pub struct LossyChannel {
 impl LossyChannel {
     /// # Errors
     /// Rejects invalid probabilities (§18 explicit failure).
-    pub fn new(seed: u64, loss_p: f64, dup_p: f64, reorder_p: f64, log: &mut EventLog) -> SimResult<Self> {
-        for (name, p) in [("loss_p", loss_p), ("dup_p", dup_p), ("reorder_p", reorder_p)] {
+    pub fn new(
+        seed: u64,
+        loss_p: f64,
+        dup_p: f64,
+        reorder_p: f64,
+        log: &mut EventLog,
+    ) -> SimResult<Self> {
+        for (name, p) in [
+            ("loss_p", loss_p),
+            ("dup_p", dup_p),
+            ("reorder_p", reorder_p),
+        ] {
             if !(0.0..=1.0).contains(&p) {
                 return Err(SimError::InvalidProbability(p));
             }
             let _ = name;
         }
         let _ = log; // events are pushed during send()
-        Ok(Self { seed, loss_p, dup_p, reorder_p })
+        Ok(Self {
+            seed,
+            loss_p,
+            dup_p,
+            reorder_p,
+        })
     }
 
     /// Send a canonical message through the channel; returns the messages that
     /// actually arrived (post-fault). Faults are appended to `log`.
-    pub fn send(
-        &self,
-        msg: SevenMessage,
-        log: &mut EventLog,
-        seq: u64,
-    ) -> Vec<SevenMessage> {
+    pub fn send(&self, msg: SevenMessage, log: &mut EventLog, seq: u64) -> Vec<SevenMessage> {
         let mut rng = StdRng::seed_from_u64(self.seed ^ seq);
 
         // Loss.
         if rng.random_range(0.0..1.0) < self.loss_p {
-            log.push(SevenEvent::TransportLoss { message_id: msg.id.clone() });
+            log.push(SevenEvent::TransportLoss {
+                message_id: msg.id.clone(),
+            });
             return Vec::new();
         }
 
         // Duplication.
         if rng.random_range(0.0..1.0) < self.dup_p {
-            log.push(SevenEvent::TransportDuplicate { message_id: msg.id.clone() });
+            log.push(SevenEvent::TransportDuplicate {
+                message_id: msg.id.clone(),
+            });
             return vec![msg.clone(), msg];
         }
 
@@ -182,7 +196,7 @@ mod tests {
         };
         let got = chan.send(msg.clone(), &mut log, 0);
         assert_eq!(got, vec![msg]);
-        assert!(log.events.is_empty());
+        assert_eq!(log.events, [] as [seven_replay::SevenEvent; 0]);
     }
 
     /// Deterministic: same seed + same seq ⇒ same fault stream.
@@ -197,8 +211,12 @@ mod tests {
             canonical_payload: vec![],
             sent_at_nanos: 0,
         };
-        let first: Vec<_> = (0..100).map(|i| chan.send(msg.clone(), &mut log, i)).collect();
-        let second: Vec<_> = (0..100).map(|i| chan.send(msg.clone(), &mut log, i)).collect();
+        let first: Vec<_> = (0..100)
+            .map(|i| chan.send(msg.clone(), &mut log, i))
+            .collect();
+        let second: Vec<_> = (0..100)
+            .map(|i| chan.send(msg.clone(), &mut log, i))
+            .collect();
         assert_eq!(first, second);
     }
 
@@ -250,7 +268,11 @@ mod tests {
     /// Reorder is deterministic per seed and lossless (a permutation).
     #[test]
     fn reorder_deterministic_per_seed() {
-        let mk = || (0..10).map(|i| message(&format!("m{i}"))).collect::<Vec<_>>();
+        let mk = || {
+            (0..10)
+                .map(|i| message(&format!("m{i}")))
+                .collect::<Vec<_>>()
+        };
         let mut log_a = EventLog::new(1);
         let mut first = mk();
         reorder_in_place(7, &mut log_a, &mut first);
@@ -276,7 +298,7 @@ mod tests {
         reorder_in_place(2, &mut log, &mut empty);
         let mut one = vec![message("solo")];
         reorder_in_place(2, &mut log, &mut one);
-        assert!(log.events.is_empty());
+        assert_eq!(log.events, [] as [seven_replay::SevenEvent; 0]);
         assert_eq!(one, vec![message("solo")]);
 
         let mut stream: Vec<SevenMessage> = (0..20).map(|i| message(&format!("m{i}"))).collect();
@@ -301,7 +323,7 @@ mod tests {
         let mut log2 = EventLog::new(3);
         let got = chan.send_stream(stream(8), &mut log2, 0);
         assert_eq!(got, stream(8));
-        assert!(log2.events.is_empty());
+        assert_eq!(log2.events, [] as [seven_replay::SevenEvent; 0]);
     }
 
     /// `send_stream` is deterministic per `(seed, seq_base)` and conserves
@@ -337,7 +359,10 @@ mod tests {
         let got = chan_on.send_stream(stream(30), &mut log_on2, 0);
         assert_eq!(got.len(), 30, "no loss/dup: pure reorder stage");
         assert!(
-            log_on2.events.iter().any(|e| matches!(e, SevenEvent::TransportReorder { .. })),
+            log_on2
+                .events
+                .iter()
+                .any(|e| matches!(e, SevenEvent::TransportReorder { .. })),
             "forced shuffle must log reorder events"
         );
 
@@ -346,6 +371,6 @@ mod tests {
         let mut log_off2 = EventLog::new(5);
         let same = chan_off.send_stream(stream(30), &mut log_off2, 0);
         assert_eq!(same, stream(30), "reorder_p = 0 ⇒ order preserved");
-        assert!(log_off2.events.is_empty());
+        assert_eq!(log_off2.events, [] as [seven_replay::SevenEvent; 0]);
     }
 }
