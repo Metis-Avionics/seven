@@ -40,17 +40,43 @@ pub type ReplayResult<T> = Result<T, ReplayError>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SevenEvent {
-    Observation { evidence: Box<Evidence> },
-    MessageSent { envelope: SevenMessage },
-    MessageReceived { envelope: SevenMessage },
-    TransportLoss { message_id: String },
-    TransportDuplicate { message_id: String },
-    TransportReorder { from_index: u64, to_index: u64 },
-    NodeOnline { node_id: String },
-    NodeOffline { node_id: String },
-    DbWrite { key: String, value_hash: [u8; 32] },
-    DbRead { key: String, value_hash: [u8; 32] },
-    BeliefUpdate { subject: String, posterior: BeliefSnapshot },
+    Observation {
+        evidence: Box<Evidence>,
+    },
+    MessageSent {
+        envelope: SevenMessage,
+    },
+    MessageReceived {
+        envelope: SevenMessage,
+    },
+    TransportLoss {
+        message_id: String,
+    },
+    TransportDuplicate {
+        message_id: String,
+    },
+    TransportReorder {
+        from_index: u64,
+        to_index: u64,
+    },
+    NodeOnline {
+        node_id: String,
+    },
+    NodeOffline {
+        node_id: String,
+    },
+    DbWrite {
+        key: String,
+        value_hash: [u8; 32],
+    },
+    DbRead {
+        key: String,
+        value_hash: [u8; 32],
+    },
+    BeliefUpdate {
+        subject: String,
+        posterior: BeliefSnapshot,
+    },
 }
 
 /// A value-level snapshot of belief state for replay comparison.
@@ -84,7 +110,10 @@ pub struct EventLog {
 impl EventLog {
     #[must_use]
     pub fn new(seed: u64) -> Self {
-        Self { events: Vec::new(), seed }
+        Self {
+            events: Vec::new(),
+            seed,
+        }
     }
 
     pub fn push(&mut self, event: SevenEvent) {
@@ -151,7 +180,8 @@ impl ReplayEngine {
                 Ok(())
             }
             SevenEvent::MessageSent { envelope } => {
-                self.seen_messages.insert(envelope.id.clone(), envelope.clone());
+                self.seen_messages
+                    .insert(envelope.id.clone(), envelope.clone());
                 Ok(())
             }
             SevenEvent::TransportLoss { message_id } => {
@@ -235,8 +265,14 @@ mod tests {
             observed_at_nanos: t,
         })
         .unwrap();
-        Evidence::originate(&SigningKey::from_bytes(&[7_u8; 32]), SubjectId("ac".into()), &state, t, i64::MAX)
-            .unwrap()
+        Evidence::originate(
+            &SigningKey::from_bytes(&[7_u8; 32]),
+            SubjectId("ac".into()),
+            &state,
+            t,
+            i64::MAX,
+        )
+        .unwrap()
     }
 
     /// Invariant 14: replay(input) == replay(input).
@@ -244,9 +280,16 @@ mod tests {
     fn inv14_replay_deterministic() {
         let mut log = EventLog::new(42);
         for i in 0..10 {
-            log.push(SevenEvent::Observation { evidence: Box::new(ev(i)) });
-            log.push(SevenEvent::NodeOnline { node_id: "n1".into() });
-            log.push(SevenEvent::DbWrite { key: format!("k{i}"), value_hash: [i as u8; 32] });
+            log.push(SevenEvent::Observation {
+                evidence: Box::new(ev(i)),
+            });
+            log.push(SevenEvent::NodeOnline {
+                node_id: "n1".into(),
+            });
+            log.push(SevenEvent::DbWrite {
+                key: format!("k{i}"),
+                value_hash: [i as u8; 32],
+            });
         }
         let a = ReplayEngine::replay(&log).unwrap();
         let b = ReplayEngine::replay(&log).unwrap();
@@ -257,9 +300,13 @@ mod tests {
     #[test]
     fn stream_hash_detects_tampering() {
         let mut log = EventLog::new(42);
-        log.push(SevenEvent::NodeOnline { node_id: "n1".into() });
+        log.push(SevenEvent::NodeOnline {
+            node_id: "n1".into(),
+        });
         let h1 = log.stream_hash();
-        log.push(SevenEvent::NodeOffline { node_id: "n1".into() });
+        log.push(SevenEvent::NodeOffline {
+            node_id: "n1".into(),
+        });
         let h2 = log.stream_hash();
         assert_ne!(h1, h2, "adding an event changes the hash");
     }
@@ -288,8 +335,12 @@ mod tests {
         }
         let mut log_a = EventLog::new(1);
         let mut log_b = EventLog::new(1);
-        log_a.push(SevenEvent::Observation { evidence: Box::new(ev_at(1.0, 1)) });
-        log_b.push(SevenEvent::Observation { evidence: Box::new(ev_at(500.0, 1)) });
+        log_a.push(SevenEvent::Observation {
+            evidence: Box::new(ev_at(1.0, 1)),
+        });
+        log_b.push(SevenEvent::Observation {
+            evidence: Box::new(ev_at(500.0, 1)),
+        });
         let a = ReplayEngine::replay(&log_a).unwrap();
         let b = ReplayEngine::replay(&log_b).unwrap();
         assert_ne!(
@@ -300,8 +351,14 @@ mod tests {
 
         let mut log_c = EventLog::new(1);
         let mut log_d = EventLog::new(1);
-        log_c.push(SevenEvent::DbWrite { key: "k".into(), value_hash: [1; 32] });
-        log_d.push(SevenEvent::DbWrite { key: "k".into(), value_hash: [2; 32] });
+        log_c.push(SevenEvent::DbWrite {
+            key: "k".into(),
+            value_hash: [1; 32],
+        });
+        log_d.push(SevenEvent::DbWrite {
+            key: "k".into(),
+            value_hash: [2; 32],
+        });
         let c = ReplayEngine::replay(&log_c).unwrap();
         let d = ReplayEngine::replay(&log_d).unwrap();
         assert_ne!(
