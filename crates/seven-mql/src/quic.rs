@@ -45,8 +45,8 @@ impl Default for QuicAdapterConfig {
 
 /// Encode one `Message` as `[len_be32][json_bytes]`.
 pub fn encode_frame(msg: &Message, config: &QuicAdapterConfig) -> MqlResult<Vec<u8>> {
-    let body = serde_json::to_vec(msg)
-        .map_err(|e| MqlError::Quic(format!("json encode failed: {e}")))?;
+    let body =
+        serde_json::to_vec(msg).map_err(|e| MqlError::Quic(format!("json encode failed: {e}")))?;
     if body.len() > config.max_message_bytes {
         return Err(MqlError::Quic(format!(
             "message {} B exceeds max {} B",
@@ -126,7 +126,11 @@ impl QuinnEndpoint {
     ///
     /// # Errors
     /// Connection establishment failures.
-    pub async fn connect(&self, addr: SocketAddr, server_name: &str) -> MqlResult<quinn::Connection> {
+    pub async fn connect(
+        &self,
+        addr: SocketAddr,
+        server_name: &str,
+    ) -> MqlResult<quinn::Connection> {
         self.inner
             .connect(addr, server_name)
             .map_err(|e| MqlError::Quic(format!("connect {addr} failed: {e}")))?
@@ -175,9 +179,8 @@ pub fn load_server_config_from_pem(
             cert_chain_path.display()
         )));
     }
-    let key_file = std::fs::File::open(private_key_path).map_err(|e| {
-        MqlError::Quic(format!("open {} failed: {e}", private_key_path.display()))
-    })?;
+    let key_file = std::fs::File::open(private_key_path)
+        .map_err(|e| MqlError::Quic(format!("open {} failed: {e}", private_key_path.display())))?;
     let key = rustls_pemfile::private_key(&mut BufReader::new(key_file))
         .map_err(|e| MqlError::Quic(format!("parse {} failed: {e}", private_key_path.display())))?
         .ok_or_else(|| {
@@ -207,8 +210,7 @@ pub async fn send_message(
         .write_all(&bytes)
         .await
         .map_err(|e| MqlError::Quic(format!("write failed: {e}")))?;
-    send
-        .0
+    send.0
         .finish()
         .map_err(|e| MqlError::Quic(format!("finish failed: {e}")))?;
     Ok(())
@@ -269,8 +271,7 @@ pub async fn send_messages(
         .open_bi()
         .await
         .map_err(|e| MqlError::Quic(format!("open_bi failed: {e}")))?;
-    send
-        .0
+    send.0
         .write_all(&count.to_be_bytes())
         .await
         .map_err(|e| MqlError::Quic(format!("write count failed: {e}")))?;
@@ -281,8 +282,7 @@ pub async fn send_messages(
             .await
             .map_err(|e| MqlError::Quic(format!("write failed: {e}")))?;
     }
-    send
-        .0
+    send.0
         .finish()
         .map_err(|e| MqlError::Quic(format!("finish failed: {e}")))?;
     Ok(())
@@ -394,10 +394,7 @@ mod tests {
             Err(MqlError::Quic(_))
         ));
         let bad = 1024u32.to_be_bytes();
-        assert!(matches!(
-            decode_frame(&bad, &cfg),
-            Err(MqlError::Quic(_))
-        ));
+        assert!(matches!(decode_frame(&bad, &cfg), Err(MqlError::Quic(_))));
     }
 
     #[test]
@@ -430,14 +427,12 @@ mod tests {
             quinn::ServerConfig::with_single_cert(vec![certified.cert.der().clone()], key).unwrap();
         let mut roots = quinn::rustls::RootCertStore::empty();
         roots.add(certified.cert.der().clone()).unwrap();
-        let client_config =
-            quinn::ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
+        let client_config = quinn::ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
 
         let server =
             QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), Some(server_config)).unwrap();
         let server_addr = server.local_addr().unwrap();
-        let mut client_ep =
-            QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), None).unwrap();
+        let mut client_ep = QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), None).unwrap();
         client_ep.set_default_client_config(client_config);
         (server, client_ep, server_addr)
     }
@@ -450,27 +445,27 @@ mod tests {
         let (server, client_ep, server_addr) = loopback_pair();
         let cfg = QuicAdapterConfig::default();
         let expected = message();
-        let (conn_client, conn_server) = tokio::join!(
-            client_ep.connect(server_addr, "localhost"),
-            server.accept()
-        );
+        let (conn_client, conn_server) =
+            tokio::join!(client_ep.connect(server_addr, "localhost"), server.accept());
         let conn_client = conn_client.unwrap();
         let conn_server = conn_server.unwrap();
         send_message(&conn_client, &expected, &cfg).await.unwrap();
         let got = recv_message(&conn_server, &cfg).await.unwrap();
-        assert_eq!(expected, got, "QUIC socket must preserve semantics (inv 12)");
+        assert_eq!(
+            expected, got,
+            "QUIC socket must preserve semantics (inv 12)"
+        );
     }
 
     /// Batch loopback: N messages over one stream arrive in order, plus the
     /// empty batch edge case.
     #[tokio::test]
-    async fn loopback_batch_preserves_order() {        let (server, client_ep, server_addr) = loopback_pair();
+    async fn loopback_batch_preserves_order() {
+        let (server, client_ep, server_addr) = loopback_pair();
         let cfg = QuicAdapterConfig::default();
         let expected = vec![message(), message(), message(), message(), message()];
-        let (conn_client, conn_server) = tokio::join!(
-            client_ep.connect(server_addr, "localhost"),
-            server.accept()
-        );
+        let (conn_client, conn_server) =
+            tokio::join!(client_ep.connect(server_addr, "localhost"), server.accept());
         let conn_client = conn_client.unwrap();
         let conn_server = conn_server.unwrap();
         let (send_res, got) = tokio::join!(
@@ -478,12 +473,14 @@ mod tests {
             recv_messages(&conn_server, &cfg)
         );
         send_res.unwrap();
-        assert_eq!(expected, got.unwrap(), "batch must preserve order and content");
-
-        let (conn_client2, conn_server2) = tokio::join!(
-            client_ep.connect(server_addr, "localhost"),
-            server.accept()
+        assert_eq!(
+            expected,
+            got.unwrap(),
+            "batch must preserve order and content"
         );
+
+        let (conn_client2, conn_server2) =
+            tokio::join!(client_ep.connect(server_addr, "localhost"), server.accept());
         let conn_client2 = conn_client2.unwrap();
         let conn_server2 = conn_server2.unwrap();
         let (send_empty, got_empty) = tokio::join!(
@@ -529,15 +526,12 @@ mod tests {
         let server =
             QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), Some(server_config)).unwrap();
         let server_addr = server.local_addr().unwrap();
-        let mut client_ep =
-            QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), None).unwrap();
+        let mut client_ep = QuinnEndpoint::bind("127.0.0.1:0".parse().unwrap(), None).unwrap();
         client_ep.set_default_client_config(client_config);
         let cfg = QuicAdapterConfig::default();
         let expected = message();
-        let (conn_client, conn_server) = tokio::join!(
-            client_ep.connect(server_addr, "localhost"),
-            server.accept()
-        );
+        let (conn_client, conn_server) =
+            tokio::join!(client_ep.connect(server_addr, "localhost"), server.accept());
         // Bind (don't inline `.unwrap()` by reference): dropping the last
         // Connection handle closes the connection, racing the server read.
         let conn_client = conn_client.unwrap();
