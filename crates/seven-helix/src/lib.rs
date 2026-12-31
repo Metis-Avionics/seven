@@ -48,8 +48,8 @@ fn default_endpoint() -> String {
 pub mod queries {
     use super::{Evidence, EvidenceId, hex32, id_or};
     use helix_db::dsl::prelude::{
-        g, read_batch, write_batch, NodeRef, Predicate, PropertyInput, PropertyProjection,
-        PropertyValue, QueryRequest,
+        NodeRef, Predicate, PropertyInput, PropertyProjection, PropertyValue, QueryRequest, g,
+        read_batch, write_batch,
     };
 
     /// Write an origin Evidence node plus its Source/provenance edge.
@@ -94,8 +94,11 @@ pub mod queries {
                 )
                 .var_as(
                     "rel",
-                    g().n(NodeRef::var("src"))
-                        .add_e("PRODUCED", NodeRef::var("ev"), Vec::<(String, PropertyInput)>::new()),
+                    g().n(NodeRef::var("src")).add_e(
+                        "PRODUCED",
+                        NodeRef::var("ev"),
+                        Vec::<(String, PropertyInput)>::new(),
+                    ),
                 )
                 .returning(["ev"]),
         )
@@ -167,10 +170,12 @@ pub mod queries {
                 )
                 .var_as(
                     "parents",
-                    g().n(NodeRef::var("child")).out(Some("DERIVED_FROM")).project(vec![
-                        PropertyProjection::new("evidence_id"),
-                        PropertyProjection::new("subject"),
-                    ]),
+                    g().n(NodeRef::var("child"))
+                        .out(Some("DERIVED_FROM"))
+                        .project(vec![
+                            PropertyProjection::new("evidence_id"),
+                            PropertyProjection::new("subject"),
+                        ]),
                 )
                 .returning(["parents"]),
         )
@@ -206,7 +211,9 @@ pub mod queries {
                                     ("node_id", PropertyInput::Value(id_or(hop.node.0.clone()))),
                                     (
                                         "received_at_nanos",
-                                        PropertyInput::Value(PropertyValue::I64(hop.received_at_nanos)),
+                                        PropertyInput::Value(PropertyValue::I64(
+                                            hop.received_at_nanos,
+                                        )),
                                     ),
                                 ],
                             ),
@@ -241,10 +248,12 @@ pub mod queries {
                 )
                 .var_as(
                     "relays",
-                    g().n(NodeRef::var("leaf")).out(Some("FORWARDED_TO")).project(vec![
-                        PropertyProjection::new("node_id"),
-                        PropertyProjection::new("received_at_nanos"),
-                    ]),
+                    g().n(NodeRef::var("leaf"))
+                        .out(Some("FORWARDED_TO"))
+                        .project(vec![
+                            PropertyProjection::new("node_id"),
+                            PropertyProjection::new("received_at_nanos"),
+                        ]),
                 )
                 .returning(["relays"]),
         )
@@ -289,8 +298,7 @@ pub mod queries {
                                 // Saturating: the counter cannot realistically
                                 // approach i64::MAX; wrap would corrupt history.
                                 PropertyInput::Value(PropertyValue::I64(
-                                    i64::try_from(belief.independent_updates)
-                                        .unwrap_or(i64::MAX),
+                                    i64::try_from(belief.independent_updates).unwrap_or(i64::MAX),
                                 )),
                             ),
                         ],
@@ -357,7 +365,10 @@ pub mod queries {
                     g().n_with_label("Evidence")
                         .where_(Predicate::eq_param("evidence_id", "evidence_id")),
                 )
-                .var_as("ancestors", g().n(NodeRef::var("leaf")).in_(Some("PARENT_OF")))
+                .var_as(
+                    "ancestors",
+                    g().n(NodeRef::var("leaf")).in_(Some("PARENT_OF")),
+                )
                 .returning(["leaf", "ancestors"]),
         )
         .with_query_name("reconstruct_provenance")
@@ -389,7 +400,9 @@ pub struct HelixClient {
 impl HelixClient {
     #[must_use]
     pub fn new(url: Option<String>) -> Self {
-        Self { url: url.unwrap_or_else(endpoint) }
+        Self {
+            url: url.unwrap_or_else(endpoint),
+        }
     }
 
     /// Execute a write query from the suite, returning raw response bytes.
@@ -401,7 +414,8 @@ impl HelixClient {
     /// # Errors
     /// Propagates SDK-level failures verbatim (no silent fallback §18).
     pub async fn exec(&self, req: QueryRequest) -> Result<Vec<u8>> {
-        let client = helix_db::Client::new(Some(&self.url)).map_err(|e| HelixError::Client(e.to_string()))?;
+        let client = helix_db::Client::new(Some(&self.url))
+            .map_err(|e| HelixError::Client(e.to_string()))?;
         let raw = client
             .query_raw(req)
             .send_bytes()
