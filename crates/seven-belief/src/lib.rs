@@ -149,14 +149,16 @@ impl BeliefEngine {
                 (measurements[d] - track.mean[d]).abs() > CONFLICT_SIGMA * sigma
             })
         });
-        if conflict
-            && let Some(prev) = self.last_evidence.get(&e.subject)
-        {
-            self.conflicts.push((e.subject.clone(), prev.clone(), e.clone()));
+        if conflict && let Some(prev) = self.last_evidence.get(&e.subject) {
+            self.conflicts
+                .push((e.subject.clone(), prev.clone(), e.clone()));
         }
         self.last_evidence.insert(e.subject.clone(), e.clone());
 
-        let track = self.tracks.entry(e.subject.clone()).or_insert_with(GaussianBelief::uninformative);
+        let track = self
+            .tracks
+            .entry(e.subject.clone())
+            .or_insert_with(GaussianBelief::uninformative);
 
         // Linear-Gaussian update per dimension.
         // Measurement noise is explicit and documented (S04 likelihood).
@@ -224,11 +226,7 @@ impl ImuFusedTrack {
     /// # Errors
     /// Maps [`themql_estimation::EstimationError`] (non-positive `dt`,
     /// non-finite IMU, diverged covariance) into [`BeliefError::Estimator`].
-    pub fn predict(
-        &mut self,
-        dt: f64,
-        imu: &themql_estimation::ImuReading,
-    ) -> BeliefResult<()> {
+    pub fn predict(&mut self, dt: f64, imu: &themql_estimation::ImuReading) -> BeliefResult<()> {
         use themql_estimation::Estimator as _;
         self.ekf
             .predict(dt, imu)
@@ -279,10 +277,9 @@ impl ImuFusedTrack {
             let sigma = (prior.P[(d, d)] + noise[d]).sqrt();
             (measurements[d] - prior.x[d]).abs() > CONFLICT_SIGMA * sigma
         });
-        if conflict
-            && let Some(prev) = &self.last_evidence
-        {
-            self.conflicts.push((e.subject.clone(), prev.clone(), e.clone()));
+        if conflict && let Some(prev) = &self.last_evidence {
+            self.conflicts
+                .push((e.subject.clone(), prev.clone(), e.clone()));
         }
         self.last_evidence = Some(e.clone());
         let gps = themql_estimation::GpsReading {
@@ -379,7 +376,10 @@ mod tests {
         eng.incorporate(&ev(4, "ac", 10.0, 10)).unwrap();
         eng.incorporate(&ev(5, "ac", 9000.0, 11)).unwrap(); // wildly conflicting
         let track = &eng.tracks[&SubjectId("ac".into())];
-        assert_eq!(track.independent_updates, 12, "both counted; conflict not silently resolved");
+        assert_eq!(
+            track.independent_updates, 12,
+            "both counted; conflict not silently resolved"
+        );
     }
 
     /// Decision 0004 (option B): wild disagreement is flagged with the pair.
@@ -405,7 +405,10 @@ mod tests {
         eng.incorporate(&ev(23, "ac", 100.0, 1)).unwrap();
         eng.incorporate(&ev(24, "ac", 101.0, 2)).unwrap();
         eng.incorporate(&ev(25, "ac", 99.5, 3)).unwrap();
-        assert!(eng.conflicts.is_empty(), "small GNSS jitter is not conflict");
+        assert!(
+            eng.conflicts.is_empty(),
+            "small GNSS jitter is not conflict"
+        );
     }
 
     /// Decision 0004: duplicates never flag, and flagging is deterministic.
@@ -513,7 +516,9 @@ mod tests {
             let fwd = e.forward(seven_core::NodeId("relay".into()), 6);
             track.update_from_evidence(&e).unwrap();
             track.update_from_evidence(&fwd).unwrap();
-            track.update_from_evidence(&ev(36, "ac", 8000.0, 7)).unwrap();
+            track
+                .update_from_evidence(&ev(36, "ac", 8000.0, 7))
+                .unwrap();
             track.conflicts.clone()
         };
         assert_eq!(run(), run(), "same evidence ⇒ same flags");
