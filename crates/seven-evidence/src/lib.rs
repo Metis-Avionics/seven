@@ -92,7 +92,10 @@ impl Provenance {
     #[must_use]
     pub fn extended(&self, node: NodeId, received_at_nanos: i64) -> Self {
         let mut hops = self.hops.clone();
-        hops.push(ProvenanceHop { node, received_at_nanos });
+        hops.push(ProvenanceHop {
+            node,
+            received_at_nanos,
+        });
         Self { hops }
     }
 }
@@ -197,8 +200,8 @@ impl Evidence {
         let Some(sig_bytes) = &self.signature else {
             return Err(EvidenceError::InvalidSignature);
         };
-        let sig: Signature = Signature::from_slice(sig_bytes)
-            .map_err(|_| EvidenceError::InvalidSignature)?;
+        let sig: Signature =
+            Signature::from_slice(sig_bytes).map_err(|_| EvidenceError::InvalidSignature)?;
         let vk = VerifyingKey::from_bytes(&self.source_id.0)
             .map_err(|_| EvidenceError::InvalidSignature)?;
         vk.verify(&self.signing_preimage(), &sig)
@@ -239,8 +242,10 @@ mod tests {
     /// Invariant 5: same canonical state + same source ⇒ same `evidence_id`.
     #[test]
     fn inv5_evidence_identity_deterministic() {
-        let a = Evidence::originate(&key(1), SubjectId("ac-1".into()), &canonical(7), 0, 100).unwrap();
-        let b = Evidence::originate(&key(1), SubjectId("ac-1".into()), &canonical(7), 0, 100).unwrap();
+        let a =
+            Evidence::originate(&key(1), SubjectId("ac-1".into()), &canonical(7), 0, 100).unwrap();
+        let b =
+            Evidence::originate(&key(1), SubjectId("ac-1".into()), &canonical(7), 0, 100).unwrap();
         assert_eq!(a.evidence_id, b.evidence_id);
         assert_eq!(a.observation_id, b.observation_id);
         a.verify().unwrap();
@@ -249,11 +254,15 @@ mod tests {
     /// Invariant 6/7: forwarding preserves identity AND provenance grows.
     #[test]
     fn inv6_inv7_forwarding_not_independent_provenance_kept() {
-        let origin = Evidence::originate(&key(2), SubjectId("a".into()), &canonical(1), 10, 1000).unwrap();
+        let origin =
+            Evidence::originate(&key(2), SubjectId("a".into()), &canonical(1), 10, 1000).unwrap();
         let via_b = origin.forward(NodeId("B".into()), 20);
         let via_c = via_b.forward(NodeId("C".into()), 30);
 
-        assert_eq!(origin.evidence_id, via_c.evidence_id, "identity invariant under forwarding");
+        assert_eq!(
+            origin.evidence_id, via_c.evidence_id,
+            "identity invariant under forwarding"
+        );
         assert_eq!(origin.observation_id, via_c.observation_id);
         assert_eq!(via_c.provenance.hops.len(), 2);
         // Tamper with a forward and verification must still pass for pure
@@ -283,13 +292,20 @@ mod tests {
     /// Invariant 10: stale is distinguishable and a valid signature doesn't fix it.
     #[test]
     fn inv10_stale_distinguishable_signature_independent() {
-        let e = Evidence::originate(&key(3), SubjectId("a".into()), &canonical(1), 100, 200).unwrap();
-        e.verify().unwrap();         // cryptographically valid…
-        assert!(e.is_stale(500));    // …but stale.
+        let e =
+            Evidence::originate(&key(3), SubjectId("a".into()), &canonical(1), 100, 200).unwrap();
+        e.verify().unwrap(); // cryptographically valid…
+        assert!(e.is_stale(500)); // …but stale.
         assert!(!e.is_stale(150));
         assert_eq!(
-            EvidenceError::Stale { now_nanos: 500, expires_at: 200 },
-            EvidenceError::Stale { now_nanos: 500, expires_at: 200 }
+            EvidenceError::Stale {
+                now_nanos: 500,
+                expires_at: 200
+            },
+            EvidenceError::Stale {
+                now_nanos: 500,
+                expires_at: 200
+            }
         );
     }
 
@@ -298,7 +314,10 @@ mod tests {
     fn inv9_duplicate_evidence_not_independent() {
         let a = Evidence::originate(&key(4), SubjectId("a".into()), &canonical(9), 1, 100).unwrap();
         let dup = a.forward(NodeId("relay".into()), 5);
-        assert_eq!(a.observation_id, dup.observation_id, "duplicates collapse to one independence group");
+        assert_eq!(
+            a.observation_id, dup.observation_id,
+            "duplicates collapse to one independence group"
+        );
     }
 
     proptest! {
